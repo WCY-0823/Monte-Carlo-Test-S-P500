@@ -1,0 +1,957 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S&P 500 Monte Carlo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Interactive Monte Carlo simulator for a ten-stock S&amp;P 500 portfolio. Choose constituents, set portfolio weights, and explore simulated outcomes, risk-adjusted returns and tail risk.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: sticky settings column on the left, results on the right; stacks on narrow screens. */
+  :root {
+    --bg: #f3f5f8; --surface: #ffffff; --surface-2: #eceff4; --line: #d8dee8;
+    --ink: #121a27; --ink-2: #485468; --ink-3: #75819a;
+    --accent: #2456d6; --accent-ink: #ffffff; --band-1: rgba(36,86,214,.13); --band-2: rgba(36,86,214,.26);
+    --up: #1b8a5a; --down: #c7362b; --warn-bg: #fff4d6; --warn-ink: #6b4a00; --warn-line: #ecd48a;
+    --path: rgba(72,84,104,.22);
+    --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d121a; --surface: #151c27; --surface-2: #1c2533; --line: #293446;
+      --ink: #e9eef6; --ink-2: #a9b4c6; --ink-3: #7e8a9f;
+      --accent: #6d97ff; --accent-ink: #0d121a; --band-1: rgba(109,151,255,.15); --band-2: rgba(109,151,255,.30);
+      --up: #3fcf8e; --down: #ff7d6e; --warn-bg: #2d2610; --warn-ink: #f0d58a; --warn-line: #5a4a1c;
+      --path: rgba(169,180,198,.2);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d121a; --surface: #151c27; --surface-2: #1c2533; --line: #293446;
+    --ink: #e9eef6; --ink-2: #a9b4c6; --ink-3: #7e8a9f;
+    --accent: #6d97ff; --accent-ink: #0d121a; --band-1: rgba(109,151,255,.15); --band-2: rgba(109,151,255,.30);
+    --up: #3fcf8e; --down: #ff7d6e; --warn-bg: #2d2610; --warn-ink: #f0d58a; --warn-line: #5a4a1c;
+    --path: rgba(169,180,198,.2);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+    padding-block: 20px 40px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; text-wrap: balance; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; margin-bottom: 14px; }
+  header.top h1 { font-size: 26px; letter-spacing: -.01em; }
+  header.top p { margin: 2px 0 0; color: var(--ink-2); }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); max-width: 100%; }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+  .badge.ok { color: var(--up); }
+
+  .notice { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; }
+  .notice button { margin-left: 6px; }
+
+  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  aside.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 12px; }
+  @media (max-width: 900px) { aside.panel { position: static; } }
+  .field label, .field .lab { display: flex; justify-content: space-between; align-items: baseline; font-weight: 500; margin-bottom: 6px; }
+  .field .hint { color: var(--ink-3); font-weight: 400; font-size: 12px; }
+  .field .val { font-family: var(--font-display); font-size: 17px; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { padding: 0; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin-bottom: 8px; }
+
+  input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+  input[type="number"], select, input[type="file"] {
+    font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; min-width: 0;
+  }
+  input[type="number"] { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .w-row { display: grid; grid-template-columns: 126px minmax(0, 1fr) 44px; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .w-row select { font-size: 11px; padding: 5px 4px; }
+  .w-row span:last-child { text-align: right; color: var(--ink-2); }
+  .suffix { position: relative; }
+  .suffix input { padding-right: 28px; }
+  .suffix::after { content: attr(data-suffix); position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 5px 11px; }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+  .status { font-size: 12px; color: var(--ink-3); min-height: 18px; }
+
+  main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .kpi .k { color: var(--ink-2); font-size: 12px; }
+  .kpi .v { font-family: var(--font-display); font-size: 28px; line-height: 1.15; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .s { color: var(--ink-3); font-size: 12px; }
+  .kpi.up .v { color: var(--up); } .kpi.down .v { color: var(--down); }
+  .kpis.secondary .v { font-size: 24px; }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--ink-2); white-space: nowrap; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+  .card h3 { font-size: 15px; margin-bottom: 2px; }
+  .card .sub { color: var(--ink-3); font-size: 12px; margin-bottom: 8px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 1100px) { .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); } }
+  .chart { position: relative; width: 100%; }
+  .chart svg { display: block; overflow: visible; }
+  .chart text { fill: var(--ink-3); font-family: var(--font-body); font-size: 11px; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .axis-title { fill: var(--ink-2); }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; z-index: 5; }
+  .tip b { font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  .strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 700px) { .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .strip div { padding: 2px 0; }
+  .strip .k { color: var(--ink-3); font-size: 12px; }
+  .strip .v { font-family: var(--font-display); font-size: 18px; font-variant-numeric: tabular-nums; }
+
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { color: var(--ink-2); font-weight: 600; }
+  td.pf, th.pf { background: var(--surface-2); font-weight: 600; }
+  tr.group td { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); background: transparent; padding-top: 14px; border-bottom-color: var(--line); font-weight: 600; }
+  td.up { color: var(--up); } td.down { color: var(--down); }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .note { color: var(--ink-2); font-size: 13px; }
+  .note p { margin: 0 0 8px; }
+  details { margin-top: 10px; } summary { cursor: pointer; color: var(--ink-2); }
+  details ul { margin: 8px 0 0; padding-left: 18px; color: var(--ink-2); } details li { margin-bottom: 3px; }
+  pre, textarea.copybox { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; margin: 8px 0 0; color: var(--ink); width: 100%; }
+  .msg { font-size: 13px; margin-top: 8px; } .msg.err { color: var(--down); } .msg.ok { color: var(--up); }
+  .inputs-table input { width: 84px; text-align: right; }
+  .inputs-table td, .inputs-table th { padding: 5px 8px; }
+  .muted { color: var(--ink-3); }
+  @media (prefers-reduced-motion: no-preference) { .kpi .v { transition: color .2s; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>S&P500 Monte Carlo</h1>
+      <p>Choose ten S&amp;P 500 stocks to simulate portfolio outcomes, risk-adjusted returns and tail risk.</p>
+    </div>
+    <span class="badge warn" id="badge">Placeholder inputs</span>
+  </header>
+
+  <div class="notice" id="placeholderNotice">
+    The figures below use <b>placeholder return, volatility and correlation values, not real market data</b>.
+    Load your own price history in <button type="button" id="goData">Data &amp; assumptions</button> to simulate with real numbers.
+  </div>
+
+  <div class="layout">
+    <aside class="panel" aria-label="Simulation settings">
+      <div class="field">
+        <label for="days"><span>Simulated trading days</span><span class="val num" id="daysVal">504</span></label>
+        <input type="range" id="days" min="21" max="1260" step="21" value="504">
+        <div class="hint" id="daysHint">2.00 years · 252 days = 1 year</div>
+      </div>
+
+      <div class="field">
+        <label for="rf"><span>Risk-free rate</span><span class="hint">per year</span></label>
+        <div class="suffix" data-suffix="%"><input type="number" id="rf" value="3.0" min="0" max="20" step="0.01" inputmode="decimal"></div>
+      </div>
+
+      <fieldset>
+        <legend>Portfolio weights</legend>
+                <div class="w-row"><select id="stock0" aria-label="S&P 500 stock 1"><option value="0">AAPL · Apple Inc.</option></select><input type="range" id="w0" min="5" max="100" value="33"><span class="num" id="w0v"></span></div>
+        <div class="w-row"><select id="stock1" aria-label="S&P 500 stock 2"><option value="1">MSFT · Microsoft Corporation</option></select><input type="range" id="w1" min="5" max="100" value="33"><span class="num" id="w1v"></span></div>
+        <div class="w-row"><select id="stock2" aria-label="S&P 500 stock 3"><option value="2">NVDA · NVIDIA Corporation</option></select><input type="range" id="w2" min="5" max="100" value="33"><span class="num" id="w2v"></span></div>
+        <div class="w-row"><select id="stock3" aria-label="S&P 500 stock 4"><option value="3">AMZN · Amazon.com, Inc.</option></select><input type="range" id="w3" min="5" max="100" value="33"><span class="num" id="w3v"></span></div>
+        <div class="w-row"><select id="stock4" aria-label="S&P 500 stock 5"><option value="4">GOOGL · Alphabet Inc. Class A</option></select><input type="range" id="w4" min="5" max="100" value="33"><span class="num" id="w4v"></span></div>
+        <div class="w-row"><select id="stock5" aria-label="S&P 500 stock 6"><option value="5">META · Meta Platforms, Inc.</option></select><input type="range" id="w5" min="5" max="100" value="33"><span class="num" id="w5v"></span></div>
+        <div class="w-row"><select id="stock6" aria-label="S&P 500 stock 7"><option value="6">AVGO · Broadcom Inc.</option></select><input type="range" id="w6" min="5" max="100" value="33"><span class="num" id="w6v"></span></div>
+        <div class="w-row"><select id="stock7" aria-label="S&P 500 stock 8"><option value="7">BRK-B · Berkshire Hathaway Inc. Class B</option></select><input type="range" id="w7" min="5" max="100" value="33"><span class="num" id="w7v"></span></div>
+        <div class="w-row"><select id="stock8" aria-label="S&P 500 stock 9"><option value="8">JPM · JPMorgan Chase & Co.</option></select><input type="range" id="w8" min="5" max="100" value="33"><span class="num" id="w8v"></span></div>
+        <div class="w-row"><select id="stock9" aria-label="S&P 500 stock 10"><option value="9">XOM · Exxon Mobil Corporation</option></select><input type="range" id="w9" min="5" max="100" value="33"><span class="num" id="w9v"></span></div>
+        <div class="hint">Weights are normalised to 100%, with at least 5% per stock.</div>
+        <div class="hint" id="optSummary">Load S&amp;P 500 data to calculate an optimized allocation.</div>
+        <button type="button" id="useOptimized">Use optimized allocation</button>        <button type="button" id="useOptimized">Use optimized allocation</button>
+      </fieldset>
+
+      <div class="field">
+        <label for="init"><span>Initial investment</span><span class="hint">USD</span></label>
+        <input type="number" id="init" value="100000" min="1000" step="10000" inputmode="numeric">
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="sims"><span>Simulations</span></label>
+          <select id="sims"><option value="1000">1,000</option><option value="2000">2,000</option><option value="5000" selected>5,000</option></select>
+        </div>
+        <div class="field">
+          <label for="seed"><span>Seed</span></label>
+          <input type="number" id="seed" value="42" min="0" max="99999" step="1">
+        </div>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </aside>
+
+    <main>
+      <section class="kpis" id="kpis1" aria-label="Portfolio ratios"></section>
+      <section class="kpis secondary" id="kpis2" aria-label="Portfolio upside and downside"></section>
+
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" aria-selected="true" data-tab="paths" id="t-paths" type="button">Paths &amp; distribution</button>
+        <button role="tab" aria-selected="false" data-tab="stocks" id="t-stocks" type="button">Measures by stock</button>
+        <button role="tab" aria-selected="false" data-tab="horizon" id="t-horizon" type="button">Metrics vs. horizon</button>
+        <button role="tab" aria-selected="false" data-tab="data" id="t-data" type="button">Data &amp; assumptions</button>
+      </div>
+
+      <section id="tab-paths" role="tabpanel">
+        <div class="grid2">
+          <div class="card">
+            <h3>Portfolio value paths</h3>
+            <div class="sub" id="fanSub"></div>
+            <div class="chart" id="fan"></div>
+            <div class="legend"><span><i style="background:var(--accent)"></i>Median</span><span><i style="background:var(--band-2)"></i>25th to 75th percentile</span><span><i style="background:var(--band-1)"></i>5th to 95th percentile</span><span><i style="background:var(--path)"></i>40 sample paths</span></div>
+          </div>
+          <div class="card">
+            <h3>Distribution of horizon returns</h3>
+            <div class="sub" id="histSub"></div>
+            <div class="chart" id="hist"></div>
+            <div class="legend"><span><i style="background:var(--down)"></i>Worst 5%</span><span><i style="background:var(--accent)"></i>Middle 90%</span><span><i style="background:var(--up)"></i>Best 5%</span></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px"><div class="strip" id="strip"></div></div>
+      </section>
+
+      <section id="tab-stocks" role="tabpanel" hidden>
+        <div class="card">
+          <h3>All measures, from simulated outcomes</h3>
+          <div class="sub" id="tableSub"></div>
+          <div class="tablewrap"><table id="measures"></table></div>
+          <div class="tools"><button type="button" id="copyTable">Copy table as CSV</button><span class="msg" id="copyMsg"></span></div>
+          <div id="copyFallback"></div>
+          <details><summary>What each row means</summary>
+            <ul>
+              <li><b>Sharpe</b>: annualised expected return above the risk-free rate, divided by annualised volatility, across all simulated outcomes.</li>
+              <li><b>Treynor</b>: the same excess return divided by beta against the simulated S&amp;P 500.</li>
+              <li><b>Upside (95th pct)</b>: the return that 5% of simulated outcomes beat over the whole horizon.</li>
+              <li><b>VaR 95%</b>: the loss that 95% of outcomes stay within. <b>CVaR 95%</b> is the average loss in the worst 5%.</li>
+              <li><b>Downside deviation</b>: typical shortfall below the risk-free return over the horizon.</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <section id="tab-horizon" role="tabpanel" hidden>
+        <div class="grid3">
+          <div class="card"><h3>Sharpe ratio</h3><div class="sub">Portfolio, annualised</div><div class="chart" id="evoSharpe"></div></div>
+          <div class="card"><h3>Treynor ratio</h3><div class="sub">Portfolio, annualised</div><div class="chart" id="evoTreynor"></div></div>
+          <div class="card"><h3>Upside and downside</h3><div class="sub">Over each horizon</div><div class="chart" id="evoUpDown"></div>
+            <div class="legend"><span><i style="background:var(--up)"></i>95th percentile</span><span><i style="background:var(--down)"></i>Minus VaR 95%</span><span><i style="background:var(--down);opacity:.5"></i>Minus CVaR 95%</span></div></div>
+        </div>
+        <div class="card" style="margin-top:16px"><div class="tablewrap"><table id="evoTable"></table></div></div>
+      </section>
+
+      <section id="tab-data" role="tabpanel" hidden>
+        <div class="card">
+          <h3>Load your own prices</h3>
+          <div class="note" style="margin-top:6px">
+            <p>Upload a CSV with a date column and daily adjusted closing prices for the ten selected S&amp;P 500 stocks and the S&amp;P 500 index. The page calculates returns, volatilities and correlations in your browser.</p>
+          </div>
+          <input type="file" id="csv" accept=".csv,text/csv" aria-label="Price history CSV">
+          <div class="msg" id="csvMsg"></div>
+          <details><summary>How to get the CSV (Python)</summary>
+            <p class="note">Run this once, then upload <code>prices.csv</code>.</p>
+<pre id="snippet">import yfinance as yf
+
+t = {"Apple Inc.": "AAPL", "Microsoft Corporation": "MSFT", "NVIDIA Corporation": "NVDA", "Amazon.com, Inc.": "AMZN", "Alphabet Inc. Class A": "GOOGL", "Meta Platforms, Inc.": "META", "Broadcom Inc.": "AVGO", "Berkshire Hathaway Inc. Class B": "BRK-B", "JPMorgan Chase & Co.": "JPM", "Exxon Mobil Corporation": "XOM", "S&P 500": "^GSPC"}
+p = yf.download(list(t.values()), period="10y", auto_adjust=True, progress=False)["Close"].dropna()
+p.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")</pre>
+            <div class="tools"><button type="button" id="copySnippet">Copy code</button><span class="msg" id="snipMsg"></span></div>
+          </details>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h3>Assumptions used by the simulation</h3>
+          <div class="sub">Edit any value and the simulation reruns. Daily returns are drawn from a multivariate normal built from these numbers.</div>
+          <div class="tablewrap"><table class="inputs-table" id="assump"></table></div>
+          <div class="tools"><button type="button" id="resetAssump">Restore default values</button></div>
+          <div class="msg err" id="pdMsg" hidden></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <p class="note" style="margin-top:18px">Model: correlated normal daily returns, buy-and-hold portfolio. Real returns have fatter tails, so the downside figures are likely optimistic. This is an illustration, not investment advice.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var STOCK_COUNT = 10, TD = 252, MAXD = 1260;
+  var NAMES = ["Apple Inc.", "Microsoft Corporation", "NVIDIA Corporation", "Amazon.com, Inc.", "Alphabet Inc. Class A", "Meta Platforms, Inc.", "Broadcom Inc.", "Berkshire Hathaway Inc. Class B", "JPMorgan Chase & Co.", "Exxon Mobil Corporation"], ALL = NAMES.concat('S&P 500');
+  var UNIVERSE = null, selectedIndices = [];
+  var DEFAULTS = { annRet: [], vol: [], corr: [] };
+  for (var di = 0; di <= STOCK_COUNT; di++) {
+    DEFAULTS.annRet.push(0.10);
+    DEFAULTS.vol.push(di === STOCK_COUNT ? 0.18 : 0.24);
+    DEFAULTS.corr.push([]);
+  }
+  for (var da = 0; da <= STOCK_COUNT; da++) for (var db = 0; db <= STOCK_COUNT; db++)
+    DEFAULTS.corr[da][db] = da === db ? 1 : (da === STOCK_COUNT || db === STOCK_COUNT ? 0.65 : 0.45);
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  var S = clone(DEFAULTS), dataLabel = null, ridgeUsed = false;
+  var BASE = { S: clone(DEFAULTS), label: null };
+  var cache = null, lastRes = null, lastCtl = null, timer = null;
+  function $(id) { return document.getElementById(id); }
+
+  function applyUniverseSelection() {
+    if (!UNIVERSE || selectedIndices.length !== STOCK_COUNT) return;
+    NAMES = selectedIndices.map(function (i) { return UNIVERSE.names[i]; });
+    ALL = NAMES.concat('S&P 500');
+    var ids = selectedIndices.concat(UNIVERSE.benchmarkIndex);
+    S = {
+      annRet: ids.map(function (i) { return UNIVERSE.annRet[i]; }),
+      vol: ids.map(function (i) { return UNIVERSE.vol[i]; }),
+      corr: ids.map(function (i) { return ids.map(function (j) { return UNIVERSE.corr[i][j]; }); })
+    };
+    BASE = { S: clone(S), label: 'S&P 500 data to ' + UNIVERSE.asOf + ' · ' + UNIVERSE.benchmarkIndex + ' stocks plus benchmark' };
+    cache = null; updateSnippet(); renderAssump(); setSource(BASE.label); schedule();
+  }
+
+  function populateUniverse(d) {
+    var n = d && d.benchmarkIndex, count = n + 1;
+    var ok = Number.isInteger(n) && n >= STOCK_COUNT &&
+      Array.isArray(d.names) && d.names.length === count &&
+      Array.isArray(d.tickers) && d.tickers.length === count &&
+      Array.isArray(d.annRet) && d.annRet.length === count && d.annRet.every(function (v) { return typeof v === 'number' && isFinite(v); }) &&
+      Array.isArray(d.vol) && d.vol.length === count && d.vol.every(function (v) { return typeof v === 'number' && isFinite(v) && v > 0; }) &&
+      Array.isArray(d.corr) && d.corr.length === count && d.corr.every(function (row) { return Array.isArray(row) && row.length === count; });
+    if (!ok) throw new Error('data.json does not match the S&P 500 format. Run scripts/update_data.py.');
+    UNIVERSE = d;
+    var wanted = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'AVGO', 'BRK-B', 'JPM', 'XOM'];
+    var used = {};
+    selectedIndices = wanted.map(function (ticker, position) {
+      var idx = d.tickers.slice(0, n).indexOf(ticker);
+      if (idx < 0 || used[idx]) { idx = 0; while (idx < n && used[idx]) idx++; }
+      used[idx] = true;
+      return idx < n ? idx : position;
+    });
+    for (var slot = 0; slot < STOCK_COUNT; slot++) {
+      var select = $('stock' + slot);
+      select.innerHTML = d.names.slice(0, n).map(function (name, i) {
+        return '<option value="' + i + '">' + esc(d.tickers[i]) + ' · ' + esc(name) + '</option>';
+      }).join('');
+      select.value = String(selectedIndices[slot]);
+    }
+    applyUniverseSelection();
+  }
+
+  function onStockSelection(slot) {
+    var next = +$('stock' + slot).value;
+    for (var i = 0; i < selectedIndices.length; i++) {
+      if (i !== slot && selectedIndices[i] === next) {
+        $('stock' + slot).value = String(selectedIndices[slot]);
+        $('status').textContent = 'Choose ten different stocks.';
+        return;
+      }
+    }
+    selectedIndices[slot] = next; applyUniverseSelection();
+  }
+
+  function updateSnippet() {
+    if (!UNIVERSE) return;
+    var tickers = {};
+    for (var i = 0; i < STOCK_COUNT; i++) tickers[NAMES[i]] = UNIVERSE.tickers[selectedIndices[i]];
+    tickers['S&P 500'] = '^GSPC';
+    $('snippet').textContent = 'import yfinance as yf\n\nt = ' + JSON.stringify(tickers) + '\np = yf.download(list(t.values()), period="10y", auto_adjust=True, progress=False)["Close"].dropna()\np.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")';
+  }
+
+  /* ---------- formatting ---------- */  /* ---------- formatting ---------- */
+  function pct(x, d) { if (d === undefined) d = 1; return (x * 100).toFixed(d) + '%'; }
+  function fx(x, d) { return x.toFixed(d); }
+  function rm(x) { return '$' + Math.round(x).toLocaleString('en-US'); }
+  function rmShort(v) {
+    var a = Math.abs(v);
+    if (a >= 1e6) return (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
+    if (a >= 1e3) return (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+    return v.toFixed(0);
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* ---------- maths ---------- */
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function chol(C) {
+    var n = C.length, L = [], i, j, k, s;
+    for (i = 0; i < n; i++) L.push(new Array(n).fill(0));
+    for (i = 0; i < n; i++) for (j = 0; j <= i; j++) {
+      s = C[i][j];
+      for (k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+      if (i === j) { if (s <= 1e-15) return null; L[i][j] = Math.sqrt(s); } else L[i][j] = s / L[j][j];
+    }
+    return L;
+  }
+  function buildModel() {
+    var mu = [], cov = [], dim = S.annRet.length, i, j;
+    for (i = 0; i < dim; i++) mu.push(Math.log(1 + S.annRet[i]) / TD);
+    for (i = 0; i < dim; i++) { cov.push([]); for (j = 0; j < dim; j++) cov[i].push(S.corr[i][j] * S.vol[i] * S.vol[j] / TD); }
+    var L = chol(cov); ridgeUsed = false;
+    if (!L) {
+      for (var r = 1e-10; r <= 1e-5 && !L; r *= 10) {
+        var c2 = cov.map(function (row, a) { return row.map(function (v, b) { return a === b ? v + r * S.vol[a] * S.vol[a] / TD : v; }); });
+        L = chol(c2); ridgeUsed = true;
+      }
+    }
+    return { mu: mu, L: L };
+  }
+  function pctile(sorted, q) {
+    var pos = (sorted.length - 1) * q / 100, lo = Math.floor(pos), hi = Math.ceil(pos);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  }
+
+  /* ---------- simulation (common random numbers: each path has its own stream, so
+     shorter horizons are exact prefixes of longer ones) ---------- */
+  function simulate(n, T, seed, model) {
+    var assetCount = STOCK_COUNT, dim = assetCount + 1;
+    var A = new Float32Array(n * T * assetCount), M = new Float32Array(n * T);
+    var mu = model.mu, L = model.L, TWO_PI = 2 * Math.PI;
+    for (var s = 0; s < n; s++) {
+      var rng = mulberry32((Math.imul(seed + 1, 0x9E3779B1) ^ Math.imul(s + 1, 0x85EBCA6B)) >>> 0);
+      rng(); rng(); rng();
+      var cum = new Float64Array(dim), z = new Float64Array(dim), base = s * T;
+      for (var t = 0; t < T; t++) {
+        for (var k = 0; k < dim; k += 2) {
+          var u1 = rng() || 1e-12, u2 = rng(), radius = Math.sqrt(-2 * Math.log(u1));
+          z[k] = radius * Math.cos(TWO_PI * u2);
+          if (k + 1 < dim) z[k + 1] = radius * Math.sin(TWO_PI * u2);
+        }
+        for (var i = 0; i < dim; i++) {
+          var dayLogReturn = mu[i];
+          for (var j = 0; j <= i; j++) dayLogReturn += L[i][j] * z[j];
+          cum[i] += dayLogReturn;
+        }
+        var idx = base + t;
+        for (var a = 0; a < assetCount; a++) A[idx * assetCount + a] = Math.exp(cum[a]);
+        M[idx] = Math.exp(cum[assetCount]);
+      }
+    }
+    return { A: A, M: M, Tc: T, n: n, assetCount: assetCount };
+  }
+
+  /* ---------- metrics (all from simulated horizon returns) ---------- */  /* ---------- metrics (all from simulated horizon returns) ---------- */
+  function summarize(ret, beta, rf, days) {
+    var n = ret.length, yrs = days / TD, rfh = Math.pow(1 + rf, yrs) - 1;
+    var sorted = Float64Array.from(ret).sort();
+    var mean = 0, m2 = 0, k = 0, i, r, a, d;
+    for (i = 0; i < n; i++) { r = ret[i]; k++; a = Math.pow(1 + r, 1 / yrs) - 1; d = a - mean; mean += d / k; m2 += d * (a - mean); }
+    var sd = Math.sqrt(m2 / (n - 1));
+    var p5 = pctile(sorted, 5), p50 = pctile(sorted, 50), p95 = pctile(sorted, 95);
+    var top = 0, topN = 0, low = 0, lowN = 0, dd = 0, loss = 0, beat = 0, x;
+    for (i = 0; i < n; i++) {
+      r = ret[i];
+      if (r >= p95) { top += r; topN++; }
+      if (r <= p5) { low += r; lowN++; }
+      x = Math.min(r - rfh, 0); dd += x * x;
+      if (r < 0) loss++;
+      if (r > rfh) beat++;
+    }
+    return {
+      'Sharpe': (mean - rf) / sd, 'Treynor': (mean - rf) / beta,
+      'Ann. expected return': mean, 'Ann. volatility': sd, 'Beta (simulated)': beta,
+      'Median return': p50, 'Upside (95th pct)': p95, 'Upside (avg of top 5%)': top / topN,
+      'Prob. beat risk-free': beat / n,
+      'VaR 95%': -p5, 'CVaR 95%': -low / lowN, 'Downside deviation': Math.sqrt(dd / n), 'Prob. of loss': loss / n
+    };
+  }
+
+  function analyze(sim, T, w, init, rf) {
+    var A = sim.A, M = sim.M, Tc = sim.Tc, n = sim.n, assetCount = sim.assetCount;
+    var P = new Float32Array(n * T), mdd = new Float64Array(n);
+    var sm = 0, smm = 0, sa = new Float64Array(assetCount), sam = new Float64Array(assetCount), sp = 0, spm = 0;
+    for (var s = 0; s < n; s++) {
+      var previous = new Float64Array(assetCount); previous.fill(1);
+      var pm = 1, previousPortfolio = 1, runningMax = 1, minDD = 0;
+      for (var t = 0; t < T; t++) {
+        var idx = s * Tc + t, market = M[idx], marketReturn = market / pm - 1, portfolio = 0;
+        for (var j = 0; j < assetCount; j++) {
+          var assetValue = A[idx * assetCount + j], assetReturn = assetValue / previous[j] - 1;
+          portfolio += w[j] * assetValue;
+          sa[j] += assetReturn; sam[j] += assetReturn * marketReturn; previous[j] = assetValue;
+        }
+        var portfolioReturn = portfolio / previousPortfolio - 1;
+        sm += marketReturn; smm += marketReturn * marketReturn;
+        sp += portfolioReturn; spm += portfolioReturn * marketReturn;
+        P[s * T + t] = portfolio;
+        if (portfolio > runningMax) runningMax = portfolio;
+        var dd = portfolio / runningMax - 1; if (dd < minDD) minDD = dd;
+        pm = market; previousPortfolio = portfolio;
+      }
+      mdd[s] = minDD;
+    }
+    var N = n * T, varM = smm - sm * sm / N;
+    var betas = Array.from(sa, function (sumAsset, i) { return (sam[i] - sumAsset * sm / N) / varM; });
+    var portBeta = (spm - sp * sm / N) / varM;
+    function col(d) { var c = new Float64Array(n); for (var i = 0; i < n; i++) c[i] = P[i * T + d - 1]; return c; }
+    function retAt(d) { var c = col(d); for (var i = 0; i < n; i++) c[i] -= 1; return c; }
+    var assetRet = Array.from({ length: assetCount }, function (_, j) {
+      var c = new Float64Array(n);
+      for (var i = 0; i < n; i++) c[i] = A[(i * Tc + T - 1) * assetCount + j] - 1;
+      return c;
+    });
+    var portRet = retAt(T), cols = {};
+    NAMES.forEach(function (nm, j) { cols[nm] = summarize(assetRet[j], betas[j], rf, T); });
+    cols['Portfolio'] = summarize(portRet, portBeta, rf, T);
+    var K = Math.min(120, T), days = [0], vals = [[init, init, init, init, init]], seen = {};
+    for (var k = 0; k < K; k++) {
+      var d = Math.round(1 + (T - 1) * (K === 1 ? 0 : k / (K - 1)));
+      if (seen[d]) continue; seen[d] = 1;
+      var cs = col(d).sort(); days.push(d); vals.push([5, 25, 50, 75, 95].map(function (q) { return pctile(cs, q) * init; }));
+    }
+    var samples = [];
+    for (var si = 0; si < Math.min(40, n); si++) samples.push(days.map(function (d) { return d === 0 ? init : P[si * T + d - 1] * init; }));
+    var sortedPR = Float64Array.from(portRet).sort(), lo = sortedPR[0], hi = sortedPR[n - 1], B = 60, bins = new Array(B).fill(0);
+    for (var i2 = 0; i2 < n; i2++) { var b = Math.min(B - 1, Math.floor((portRet[i2] - lo) / (hi - lo) * B)); bins[b]++; }
+    var marks = [21, 63, 126, 252, 378, 504, 756, 1008, 1260].filter(function (d) { return d <= T; });
+    if (marks.indexOf(T) < 0) marks.push(T);
+    var evo = marks.map(function (d) { return { d: d, s: summarize(retAt(d), portBeta, rf, d) }; });
+    var endVals = Float64Array.from(portRet).map(function (r) { return (1 + r) * init; }).sort();
+    var sortedMdd = Float64Array.from(mdd).sort();
+    return {
+      cols: cols, portBeta: portBeta, betas: betas, fan: { days: days, vals: vals, samples: samples },
+      hist: { lo: lo, hi: hi, bins: bins, B: B }, evo: evo,
+      endVals: [5, 50, 95].map(function (q) { return pctile(endVals, q); }),
+      mdd: [pctile(sortedMdd, 50), pctile(sortedMdd, 5)], T: T, init: init, rf: rf, n: n
+    };
+  }
+
+  /* ---------- controls ---------- */  /* ---------- controls ---------- */
+  function readControls() {
+    var raw = Array.from({ length: STOCK_COUNT }, function (_, i) { return +$('w' + i).value; });
+    var extra = raw.map(function (x) { return Math.max(0, x - 5); });
+    var total = extra.reduce(function (a, b) { return a + b; }, 0), residual = 1 - 0.05 * STOCK_COUNT;
+    var w = extra.map(function (x) { return 0.05 + residual * (total > 0 ? x / total : 1 / STOCK_COUNT); });
+    return {
+      T: Math.min(MAXD, Math.max(21, +$('days').value || 504)),
+      rf: Math.max(0, (+$('rf').value || 0)) / 100,
+      w: w, wRaw: raw, init: Math.max(1000, +$('init').value || 100000),
+      n: +$('sims').value, seed: Math.max(0, Math.floor(+$('seed').value || 0))
+    };
+  }
+  function syncLabels(c) {
+    $('daysVal').textContent = c.T;
+    $('daysHint').textContent = (c.T / TD).toFixed(2) + ' years · 252 days = 1 year';
+    for (var i = 0; i < STOCK_COUNT; i++) $('w' + i + 'v').textContent = (c.w[i] * 100).toFixed(0) + '%';
+  }
+
+  function schedule() {
+    var c = readControls(); syncLabels(c);
+    clearTimeout(timer);
+    $('status').textContent = 'Updating…';
+    timer = setTimeout(recalc, 220);
+  }
+
+  function recalc() {
+    var c = readControls(), model = buildModel();
+    if (!model.L) { $('status').textContent = 'These correlations cannot all hold at once. Adjust them in Data & assumptions.'; return; }
+    var key = [c.n, c.seed, JSON.stringify(S)].join('|');
+    var needSim = !cache || cache.key !== key || cache.sim.Tc < c.T;
+    var t0 = performance.now();
+    if (needSim) {
+      $('status').textContent = 'Simulating ' + c.n.toLocaleString('en-US') + ' paths…';
+      setTimeout(function () {
+        var cur = readControls();
+        if (cur.T !== c.T || cur.n !== c.n || cur.seed !== c.seed) return;
+        cache = { key: key, sim: simulate(c.n, c.T, c.seed, model) };
+        finish(c, t0);
+      }, 20);
+    } else finish(c, t0);
+  }
+  function finish(c, t0) {
+    lastRes = analyze(cache.sim, c.T, c.w, c.init, c.rf); lastCtl = c;
+    render();
+    var warn = ridgeUsed ? ' Correlations were nudged slightly so they are consistent.' : '';
+    $('status').textContent = 'Done in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s.' + warn;
+    var pd = $('pdMsg'); pd.hidden = !ridgeUsed;
+    pd.textContent = ridgeUsed ? 'The correlation matrix was not quite consistent, so it was adjusted by a tiny amount. Try less extreme correlations.' : '';
+  }
+
+  /* ---------- rendering ---------- */
+  var ROWS = [
+    ['g', 'Risk-adjusted (annualised)'], ['Sharpe', 'r2'], ['Treynor', 'r3'], ['Ann. expected return', 'p'], ['Ann. volatility', 'p'], ['Beta (simulated)', 'r2'],
+    ['g', 'Upside (over the horizon)'], ['Median return', 'p'], ['Upside (95th pct)', 'p'], ['Upside (avg of top 5%)', 'p'], ['Prob. beat risk-free', 'p'],
+    ['g', 'Downside (over the horizon)'], ['VaR 95%', 'p'], ['CVaR 95%', 'p'], ['Downside deviation', 'p'], ['Prob. of loss', 'p']
+  ];
+  function fmtVal(v, t) { return t === 'p' ? pct(v) : fx(v, t === 'r3' ? 3 : 2); }
+
+  function kpi(label, value, sub, cls) { return '<div class="kpi ' + (cls || '') + '"><div class="k">' + label + '</div><div class="v">' + value + '</div><div class="s">' + sub + '</div></div>'; }
+
+  function render() {
+    var R = lastRes, P = R.cols['Portfolio'], T = R.T, yrs = (T / TD).toFixed(2);
+    $('kpis1').innerHTML =
+      kpi('Sharpe ratio', fx(P['Sharpe'], 2), 'excess return per unit of volatility') +
+      kpi('Treynor ratio', fx(P['Treynor'], 3), 'excess return per unit of beta ' + fx(R.portBeta, 2)) +
+      kpi('Expected return', pct(P['Ann. expected return']), 'per year, simulated mean') +
+      kpi('Volatility', pct(P['Ann. volatility']), 'per year, simulated');
+    $('kpis2').innerHTML =
+      kpi('Upside (95th percentile)', '+' + pct(P['Upside (95th pct)']), 'best 5% of ' + T + '-day outcomes beat this', 'up') +
+      kpi('Value at risk 95%', '&minus;' + pct(P['VaR 95%']), 'loss not exceeded in 95% of paths', 'down') +
+      kpi('CVaR 95%', '&minus;' + pct(P['CVaR 95%']), 'average loss in the worst 5%', 'down') +
+      kpi('Probability of loss', pct(P['Prob. of loss']), 'ends below the starting value', 'down');
+
+    var rfh = Math.pow(1 + R.rf, T / TD) - 1;
+    $('fanSub').textContent = rm(R.init) + ' invested · ' + T + ' trading days (' + yrs + ' years) · ' + R.n.toLocaleString('en-US') + ' simulations';
+    $('histSub').textContent = 'Portfolio return after ' + T + ' trading days · risk-free over the horizon ' + pct(rfh);
+    $('tableSub').textContent = 'Return, volatility, Sharpe and Treynor are annualised. Upside, downside and probabilities cover the full ' + T + '-day horizon.';
+    $('strip').innerHTML =
+      '<div><div class="k">5th percentile end value</div><div class="v">' + rm(R.endVals[0]) + '</div></div>' +
+      '<div><div class="k">Median end value</div><div class="v">' + rm(R.endVals[1]) + '</div></div>' +
+      '<div><div class="k">95th percentile end value</div><div class="v">' + rm(R.endVals[2]) + '</div></div>' +
+      '<div><div class="k">Max drawdown (median / worst 5%)</div><div class="v">' + pct(R.mdd[0], 0) + ' / ' + pct(R.mdd[1], 0) + '</div></div>';
+    renderTable(); renderEvoTable(); renderOptimizer(); drawCharts();
+  }
+
+  function optimizeWeights(rf) {
+    var count = STOCK_COUNT, floor = 0.05, free = 1 - floor * count;
+    var rng = mulberry32(48271), bestW = new Array(count).fill(1 / count), bestScore = -Infinity;
+    function evaluate(w) {
+      var ret = 0, variance = 0;
+      for (var i = 0; i < count; i++) ret += w[i] * S.annRet[i];
+      for (var i = 0; i < count; i++) for (var j = 0; j < count; j++) variance += w[i] * w[j] * S.corr[i][j] * S.vol[i] * S.vol[j];
+      var vol = Math.sqrt(Math.max(variance, 1e-14));
+      return { ret: ret, vol: vol, sharpe: (ret - rf) / vol };
+    }
+    var equal = evaluate(bestW); bestScore = equal.sharpe;
+    for (var trial = 0; trial < 8000; trial++) {
+      var raw = new Array(count), total = 0;
+      for (var i = 0; i < count; i++) { raw[i] = -Math.log(Math.max(rng(), 1e-12)); total += raw[i]; }
+      var candidate = raw.map(function (x) { return floor + free * x / total; });
+      var result = evaluate(candidate);
+      if (result.sharpe > bestScore) { bestScore = result.sharpe; bestW = candidate; }
+    }
+    for (var pass = 0; pass < 100; pass++) {
+      var improved = false;
+      for (var donor = 0; donor < count; donor++) {
+        if (bestW[donor] <= floor + 0.010001) continue;
+        for (var receiver = 0; receiver < count; receiver++) {
+          if (receiver === donor) continue;
+          var candidate = bestW.slice(); candidate[donor] -= 0.01; candidate[receiver] += 0.01;
+          var result = evaluate(candidate);
+          if (result.sharpe > bestScore + 1e-12) { bestScore = result.sharpe; bestW = candidate; improved = true; }
+        }
+      }
+      if (!improved) break;
+    }
+    var final = evaluate(bestW);
+    return { w: bestW, ret: final.ret, vol: final.vol, sharpe: final.sharpe };
+  }
+
+  function renderOptimizer() {
+    if (!UNIVERSE) return;
+    var o = optimizeWeights(readControls().rf);
+    if (!o) return;
+    $('optSummary').textContent = 'Optimized (minimum 5% each): ' + NAMES.map(function (name, i) { return name + ' ' + pct(o.w[i], 0); }).join(' · ') + ' · Sharpe ' + o.sharpe.toFixed(2);
+  }
+
+  function renderTable() {
+    var R = lastRes, names = NAMES.concat('Portfolio');
+    var h = '<thead><tr><th></th>' + names.map(function (n) { return '<th' + (n === 'Portfolio' ? ' class="pf"' : '') + '>' + n + '</th>'; }).join('') + '</tr></thead><tbody>';
+    ROWS.forEach(function (r) {
+      if (r[0] === 'g') { h += '<tr class="group"><td colspan="' + (names.length + 1) + '">' + r[1] + '</td></tr>'; return; }
+      var cls = /Upside|Median|beat/.test(r[0]) ? 'up' : (/VaR|CVaR|Downside|loss/.test(r[0]) ? 'down' : '');
+      h += '<tr><td>' + r[0] + '</td>' + names.map(function (n) { return '<td class="' + (n === 'Portfolio' ? 'pf ' : '') + (cls && n !== 'Portfolio' ? '' : '') + '">' + fmtVal(R.cols[n][r[0]], r[1]) + '</td>'; }).join('') + '</tr>';
+    });
+    $('measures').innerHTML = h + '</tbody>';
+  }
+  function renderEvoTable() {
+    var R = lastRes, keys = ['Sharpe', 'Treynor', 'Ann. expected return', 'Ann. volatility', 'Upside (95th pct)', 'VaR 95%', 'CVaR 95%', 'Prob. of loss'];
+    var types = { 'Sharpe': 'r2', 'Treynor': 'r3' };
+    var h = '<thead><tr><th>Trading days</th>' + R.evo.map(function (e) { return '<th>' + e.d + '</th>'; }).join('') + '</tr></thead><tbody>';
+    h += '<tr class="group"><td colspan="' + (R.evo.length + 1) + '">Portfolio at each horizon</td></tr>';
+    keys.forEach(function (k) { h += '<tr><td>' + k + '</td>' + R.evo.map(function (e) { return '<td>' + fmtVal(e.s[k], types[k] || 'p') + '</td>'; }).join('') + '</tr>'; });
+    $('evoTable').innerHTML = h + '</tbody>';
+  }
+
+  /* ---------- charts (hand-drawn SVG, theme tokens) ---------- */
+  function niceTicks(lo, hi, count) {
+    var span = hi - lo || 1, raw = span / (count || 5), mag = Math.pow(10, Math.floor(Math.log10(raw))), nm = raw / mag;
+    var step = (nm < 1.5 ? 1 : nm < 3 ? 2 : nm < 7 ? 5 : 10) * mag, out = [];
+    for (var v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(+v.toFixed(10));
+    return out;
+  }
+  function svgOpen(w, h) { return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img">'; }
+  function poly(pts) { return pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '); }
+
+  function tooltip(el, html, x, y, W) {
+    var tip = el.querySelector('.tip');
+    if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; el.appendChild(tip); }
+    tip.innerHTML = html; tip.style.display = 'block';
+    var tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(W - tw, x + 12)) + 'px'; tip.style.top = Math.max(0, y - 10) + 'px';
+  }
+  function hideTip(el) { var t = el.querySelector('.tip'); if (t) t.style.display = 'none'; }
+
+  function fanChart() {
+    var el = $('fan'), R = lastRes, W = el.clientWidth || 600, H = 340, m = { l: 54, r: 12, t: 10, b: 40 };
+    var f = R.fan, T = R.T, pw = W - m.l - m.r, ph = H - m.t - m.b;
+    var lo = Infinity, hi = -Infinity;
+    f.vals.forEach(function (v) { lo = Math.min(lo, v[0]); hi = Math.max(hi, v[4]); });
+    var pad = (hi - lo) * .04; lo -= pad; hi += pad;
+    var X = function (d) { return m.l + d / T * pw; }, Y = function (v) { return m.t + (1 - (v - lo) / (hi - lo)) * ph; };
+    var s = svgOpen(W, H);
+    niceTicks(lo, hi, 5).forEach(function (v) { s += '<line class="grid" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text x="' + (m.l - 8) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + rmShort(v) + '</text>'; });
+    niceTicks(0, T, W < 480 ? 4 : 6).forEach(function (d) { s += '<text x="' + X(d) + '" y="' + (H - 20) + '" text-anchor="middle">' + d + '</text>'; });
+    s += '<text class="axis-title" x="' + (m.l + pw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">Trading days (252 = 1 year)</text>';
+    f.samples.forEach(function (p) { s += '<polyline fill="none" stroke="var(--path)" stroke-width="1" points="' + poly(p.map(function (v, i) { return [X(f.days[i]), Y(v)]; })) + '"/>'; });
+    var up = function (q) { return f.vals.map(function (v, i) { return [X(f.days[i]), Y(v[q])]; }); };
+    var band = function (a, b, fill) { return '<polygon fill="' + fill + '" points="' + poly(up(a).concat(up(b).reverse())) + '"/>'; };
+    s += band(0, 4, 'var(--band-1)') + band(1, 3, 'var(--band-2)');
+    s += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(R.init) + '" y2="' + Y(R.init) + '" stroke="var(--ink-3)" stroke-dasharray="4 4"/>';
+    s += '<polyline fill="none" stroke="var(--accent)" stroke-width="2.2" points="' + poly(up(2)) + '"/>';
+    s += '<line id="fanCursor" y1="' + m.t + '" y2="' + (m.t + ph) + '" stroke="var(--ink-2)" stroke-width="1" style="display:none"/>';
+    s += '<rect x="' + m.l + '" y="' + m.t + '" width="' + pw + '" height="' + ph + '" fill="transparent" id="fanHit"/></svg>';
+    el.innerHTML = s;
+    var hit = $('fanHit'), cur = $('fanCursor');
+    function move(ev) {
+      var r = el.getBoundingClientRect(), cx = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+      var d = Math.max(0, Math.min(T, (cx - m.l) / pw * T)), bi = 0, bd = 1e9;
+      f.days.forEach(function (x, i) { var dd = Math.abs(x - d); if (dd < bd) { bd = dd; bi = i; } });
+      var v = f.vals[bi], x = X(f.days[bi]);
+      cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.style.display = '';
+      tooltip(el, '<b>Day ' + f.days[bi] + '</b> (' + (f.days[bi] / TD).toFixed(2) + ' y)<br>95th: ' + rm(v[4]) + '<br>Median: ' + rm(v[2]) + '<br>5th: ' + rm(v[0]), x, Y(v[2]), W);
+    }
+    hit.addEventListener('mousemove', move); hit.addEventListener('touchmove', move, { passive: true }); hit.addEventListener('touchstart', move, { passive: true });
+    hit.addEventListener('mouseleave', function () { cur.style.display = 'none'; hideTip(el); });
+  }
+
+  function histChart() {
+    var el = $('hist'), R = lastRes, P = R.cols['Portfolio'], W = el.clientWidth || 400, H = 340, m = { l: 40, r: 12, t: 30, b: 40 };
+    var h = R.hist, pw = W - m.l - m.r, ph = H - m.t - m.b, maxC = Math.max.apply(null, h.bins);
+    var lo = h.lo * 100, hi = h.hi * 100, X = function (v) { return m.l + (v - lo) / (hi - lo) * pw; };
+    var bw = pw / h.B, p5 = -P['VaR 95%'] * 100, p95 = P['Upside (95th pct)'] * 100, rfh = (Math.pow(1 + R.rf, R.T / TD) - 1) * 100;
+    var s = svgOpen(W, H);
+    niceTicks(0, maxC, 4).forEach(function (v) { var y = m.t + (1 - v / maxC) * ph; s += '<line class="grid" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (m.l - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + v + '</text>'; });
+    h.bins.forEach(function (c, i) {
+      var v0 = lo + i / h.B * (hi - lo), v1 = lo + (i + 1) / h.B * (hi - lo), mid = (v0 + v1) / 2, bh = c / maxC * ph;
+      var col = mid <= p5 ? 'var(--down)' : mid >= p95 ? 'var(--up)' : 'var(--accent)';
+      s += '<rect x="' + (m.l + i * bw + .5) + '" y="' + (m.t + ph - bh) + '" width="' + Math.max(1, bw - 1) + '" height="' + bh + '" fill="' + col + '" opacity=".85"><title>' + v0.toFixed(0) + '% to ' + v1.toFixed(0) + '%: ' + c + ' paths</title></rect>';
+    });
+    niceTicks(lo, hi, W < 420 ? 4 : 6).forEach(function (v) { s += '<text x="' + X(v) + '" y="' + (H - 20) + '" text-anchor="middle">' + v.toFixed(0) + '%</text>'; });
+    s += '<text class="axis-title" x="' + (m.l + pw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">Return over ' + R.T + ' days</text>';
+    [[p5, '5th pct', 'var(--down)', 0], [rfh, 'risk-free', 'var(--ink-2)', 1], [p95, '95th pct', 'var(--up)', 0]].forEach(function (mk) {
+      var x = X(mk[0]), anchor = mk[3] ? 'middle' : (mk[2] === 'var(--down)' ? 'end' : 'start'), dx = mk[3] ? 0 : (mk[2] === 'var(--down)' ? -4 : 4), y = mk[3] ? 10 : 22;
+      s += '<line x1="' + x + '" x2="' + x + '" y1="' + (m.t - (mk[3] ? 18 : 6)) + '" y2="' + (m.t + ph) + '" stroke="' + mk[2] + '" stroke-dasharray="4 3" stroke-width="1.5"/><text x="' + (x + dx) + '" y="' + y + '" text-anchor="' + anchor + '" style="fill:' + mk[2] + '">' + mk[1] + ' ' + mk[0].toFixed(0) + '%</text>';
+    });
+    el.innerHTML = s + '</svg>';
+  }
+
+  function lineChart(id, xs, series, fmt, opts) {
+    opts = opts || {};
+    var el = $(id), W = el.clientWidth || 300, H = 230, m = { l: 46, r: 14, t: 12, b: 30 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+    var lo = Infinity, hi = -Infinity;
+    series.forEach(function (se) { se.v.forEach(function (v) { lo = Math.min(lo, v); hi = Math.max(hi, v); }); });
+    if (opts.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    var pad = (hi - lo || 1) * .1; lo -= pad; hi += pad;
+    var xmax = xs[xs.length - 1], xmin = xs[0], one = xs.length === 1;
+    var X = function (d) { return one ? m.l + pw / 2 : m.l + (Math.sqrt(d) - Math.sqrt(xmin)) / (Math.sqrt(xmax) - Math.sqrt(xmin)) * pw; };
+    var Y = function (v) { return m.t + (1 - (v - lo) / (hi - lo)) * ph; };
+    var s = svgOpen(W, H);
+    niceTicks(lo, hi, 4).forEach(function (v) { s += '<line class="grid" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text x="' + (m.l - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + fmt(v) + '</text>'; });
+    var step = W < 340 ? 2 : 1;
+    xs.forEach(function (d, i) { if (i % step === 0 || i === xs.length - 1) s += '<text x="' + X(d) + '" y="' + (H - 10) + '" text-anchor="middle">' + d + '</text>'; });
+    series.forEach(function (se) {
+      s += '<polyline fill="none" stroke="' + se.c + '" stroke-width="2" ' + (se.dash ? 'stroke-dasharray="4 3" ' : '') + 'points="' + poly(se.v.map(function (v, i) { return [X(xs[i]), Y(v)]; })) + '"/>';
+      se.v.forEach(function (v, i) { s += '<circle cx="' + X(xs[i]) + '" cy="' + Y(v) + '" r="' + (i === se.v.length - 1 ? 4.5 : 3) + '" fill="' + se.c + '"><title>' + xs[i] + ' days: ' + fmt(v) + '</title></circle>'; });
+    });
+    el.innerHTML = s + '</svg>';
+  }
+
+  function evoCharts() {
+    var E = lastRes.evo, xs = E.map(function (e) { return e.d; });
+    lineChart('evoSharpe', xs, [{ v: E.map(function (e) { return e.s['Sharpe']; }), c: 'var(--accent)' }], function (v) { return v.toFixed(2); });
+    lineChart('evoTreynor', xs, [{ v: E.map(function (e) { return e.s['Treynor']; }), c: 'var(--accent)' }], function (v) { return v.toFixed(3); });
+    lineChart('evoUpDown', xs, [
+      { v: E.map(function (e) { return e.s['Upside (95th pct)']; }), c: 'var(--up)' },
+      { v: E.map(function (e) { return -e.s['VaR 95%']; }), c: 'var(--down)' },
+      { v: E.map(function (e) { return -e.s['CVaR 95%']; }), c: 'var(--down)', dash: 1 }
+    ], function (v) { return (v * 100).toFixed(0) + '%'; }, { zero: true });
+  }
+  function drawCharts() {
+    if (!lastRes) return;
+    var vis = function (id) { return !$('tab-' + id).hidden; };
+    if (vis('paths')) { fanChart(); histChart(); }
+    if (vis('horizon')) evoCharts();
+  }
+
+  /* ---------- tabs ---------- */
+  function showTab(name) {
+    ['paths', 'stocks', 'horizon', 'data'].forEach(function (t) {
+      $('tab-' + t).hidden = t !== name; $('t-' + t).setAttribute('aria-selected', t === name ? 'true' : 'false');
+    });
+    drawCharts();
+  }
+  $('tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) showTab(b.dataset.tab); });
+  $('goData').addEventListener('click', function () { showTab('data'); window.scrollTo(0, 0); });
+
+  /* ---------- assumptions table ---------- */
+  function renderAssump() {
+    var benchmark = STOCK_COUNT, total = STOCK_COUNT + 1;
+    var h = '<thead><tr><th></th><th>Expected return / yr</th><th>Volatility / yr</th><th>Beta vs S&amp;P 500</th><th>Sharpe</th><th>Treynor</th></tr></thead><tbody>';
+    var rf = readControls().rf;
+    for (var i = 0; i < total; i++) {
+      var beta = i === benchmark ? 1 : S.corr[i][benchmark] * S.vol[i] / S.vol[benchmark], ex = S.annRet[i] - rf;
+      h += '<tr><td>' + ALL[i] + '</td><td><input type="number" step="0.1" id="ar' + i + '" aria-label="' + ALL[i] + ' expected return" value="' + (S.annRet[i] * 100).toFixed(2) + '"> %</td>' +
+        '<td><input type="number" step="0.1" min="1" id="vo' + i + '" aria-label="' + ALL[i] + ' volatility" value="' + (S.vol[i] * 100).toFixed(2) + '"> %</td>' +
+        '<td>' + beta.toFixed(2) + '</td><td>' + (ex / S.vol[i]).toFixed(2) + '</td><td>' + (i === benchmark ? ex.toFixed(3) : (ex / beta).toFixed(3)) + '</td></tr>';
+    }
+    h += '</tbody><thead><tr><th>Correlation</th>' + ALL.map(function (n) { return '<th>' + n + '</th>'; }).join('') + '</tr></thead><tbody>';
+    for (var a = 0; a < total; a++) {
+      h += '<tr><td>' + ALL[a] + '</td>';
+      for (var b = 0; b < total; b++) {
+        if (b < a) h += '<td class="muted">' + S.corr[a][b].toFixed(2) + '</td>';
+        else if (a === b) h += '<td class="muted">1.00</td>';
+        else h += '<td><input type="number" step="0.05" min="-0.99" max="0.99" id="co' + a + '_' + b + '" aria-label="Correlation ' + ALL[a] + ' and ' + ALL[b] + '" value="' + S.corr[a][b].toFixed(2) + '"></td>';
+      }
+      h += '</tr>';
+    }
+    $('assump').innerHTML = h + '</tbody>';
+  }
+  $('assump').addEventListener('change', function (e) {
+    var id = e.target.id, v = parseFloat(e.target.value);
+    if (isNaN(v)) return;
+    if (/^ar\d+$/.test(id)) S.annRet[Number(id.slice(2))] = Math.max(-0.9, v / 100);
+    else if (/^vo\d+$/.test(id)) S.vol[Number(id.slice(2))] = Math.max(0.01, v / 100);
+    else {
+      var match = id.match(/^co(\d+)_(\d+)$/);
+      if (!match) return;
+      var a = +match[1], b = +match[2], c = Math.max(-0.99, Math.min(0.99, v));
+      S.corr[a][b] = c; S.corr[b][a] = c;
+    }
+    renderAssump(); schedule();
+  });
+  $('resetAssump').addEventListener('click', function () { S = clone(BASE.S); setSource(BASE.label); renderAssump(); schedule(); });
+
+  function setSource(label) {
+    dataLabel = label;
+    var b = $('badge');
+    b.className = 'badge ' + (label ? 'ok' : 'warn'); b.textContent = label || 'Placeholder inputs';
+    $('placeholderNotice').hidden = !!label;
+  }
+
+  /* ---------- CSV loading ---------- */
+  function parseCSV(text) {
+    var lines = text.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
+    if (lines.length < 30) throw new Error('The file has too few rows.');
+    if (!UNIVERSE) throw new Error('Load S&P 500 data before importing a price CSV.');
+    var cells = function (l) { return l.split(',').map(function (c) { return c.trim().replace(/^"|"$/g, ''); }); };
+    var head = cells(lines[0]), dim = STOCK_COUNT + 1, idx = [];
+    for (var k = 0; k < dim; k++) {
+      var aliases = k === STOCK_COUNT ? ['s&p 500', 'sp500', 'gspc', '^gspc'] : [NAMES[k].toLowerCase(), UNIVERSE.tickers[selectedIndices[k]].toLowerCase()];
+      var j = -1;
+      for (var c = 1; c < head.length; c++) {
+        var label = head[c].toLowerCase();
+        if (aliases.some(function (alias) { return label.indexOf(alias) >= 0; })) { j = c; break; }
+      }
+      if (j < 0) throw new Error('Could not find a CSV column for ' + ALL[k] + '. Columns found: ' + head.join(', '));
+      idx.push(j);
+    }
+    var rows = [], dates = [];
+    for (var i = 1; i < lines.length; i++) {
+      var f = cells(lines[i]), v = idx.map(function (j) { return parseFloat(f[j]); });
+      if (v.every(function (x) { return isFinite(x) && x > 0; })) { rows.push(v); dates.push(f[0]); }
+    }
+    if (rows.length < 250) throw new Error('Only ' + rows.length + ' usable rows. At least 250 daily prices are needed.');
+    var n = rows.length - 1, r = Array.from({ length: dim }, function () { return []; }), mean = new Array(dim).fill(0);
+    for (var i2 = 1; i2 < rows.length; i2++) for (var a = 0; a < dim; a++) { var x = Math.log(rows[i2][a] / rows[i2 - 1][a]); r[a].push(x); mean[a] += x / n; }
+    var cov = Array.from({ length: dim }, function () { return new Array(dim).fill(0); });
+    for (var a = 0; a < dim; a++) for (var b = 0; b < dim; b++) {
+      var sum = 0;
+      for (var i3 = 0; i3 < n; i3++) sum += (r[a][i3] - mean[a]) * (r[b][i3] - mean[b]);
+      cov[a][b] = sum / (n - 1);
+    }
+    var out = { annRet: [], vol: [], corr: Array.from({ length: dim }, function () { return []; }) };
+    for (var a = 0; a < dim; a++) { out.annRet.push(Math.exp(mean[a] * TD) - 1); out.vol.push(Math.sqrt(cov[a][a] * TD)); }
+    for (var a = 0; a < dim; a++) for (var b = 0; b < dim; b++) out.corr[a][b] = cov[a][b] / Math.sqrt(cov[a][a] * cov[b][b]);
+    out.label = 'Your prices · ' + rows.length.toLocaleString('en-US') + ' days · ' + dates[0] + ' to ' + dates[dates.length - 1];
+    return out;
+  }
+  $('csv').addEventListener('change', function (e) {
+    var file = e.target.files[0], msg = $('csvMsg'); if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var o = parseCSV(String(rd.result));
+        S = { annRet: o.annRet, vol: o.vol, corr: o.corr }; setSource(o.label);
+        msg.className = 'msg ok'; msg.textContent = 'Loaded ' + file.name + '. Simulation now uses these estimates.';
+        renderAssump(); schedule();
+      } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
+    };
+    rd.onerror = function () { msg.className = 'msg err'; msg.textContent = 'The file could not be read.'; };
+    rd.readAsText(file);
+  });
+
+  /* ---------- copy helpers ---------- */
+  function copyText(text, msgEl, fbEl) {
+    function fallback() {
+      msgEl.textContent = 'Press Ctrl+C (Cmd+C) to copy the selected text.';
+      if (fbEl) { fbEl.innerHTML = '<textarea class="copybox" rows="8" readonly></textarea>'; var ta = fbEl.firstChild; ta.value = text; ta.focus(); ta.select(); }
+    }
+    try { navigator.clipboard.writeText(text).then(function () { msgEl.textContent = 'Copied.'; if (fbEl) fbEl.innerHTML = ''; }, fallback); } catch (e) { fallback(); }
+  }
+  $('copyTable').addEventListener('click', function () {
+    if (!lastRes) return;
+    var names = NAMES.concat('Portfolio'), lines = ['Measure,' + names.join(',')];
+    ROWS.forEach(function (r) { if (r[0] !== 'g') lines.push(r[0] + ',' + names.map(function (n) { return lastRes.cols[n][r[0]].toFixed(6); }).join(',')); });
+    copyText(lines.join('\n'), $('copyMsg'), $('copyFallback'));
+  });
+  $('copySnippet').addEventListener('click', function () { copyText($('snippet').textContent, $('snipMsg'), null); });
+
+  /* ---------- wiring ---------- */
+  var weightIds = Array.from({ length: STOCK_COUNT }, function (_, i) { return 'w' + i; });
+  ['days', 'rf'].concat(weightIds, ['init', 'sims', 'seed']).forEach(function (id) {
+    $(id).addEventListener('input', schedule);
+    $(id).addEventListener('change', schedule);
+  });
+  $('rf').addEventListener('change', renderAssump);
+  for (var stockSlot = 0; stockSlot < STOCK_COUNT; stockSlot++) (function (i) {
+    $('stock' + i).addEventListener('change', function () { onStockSelection(i); });
+  })(stockSlot);
+  $('useOptimized').addEventListener('click', function () {
+    if (!UNIVERSE) return;
+    var o = optimizeWeights(readControls().rf), residual = 1 - 0.05 * STOCK_COUNT;
+    o.w.forEach(function (weight, i) { $('w' + i).value = String(Math.round(5 + ((weight - 0.05) / residual) * 95)); });
+    schedule();
+  });
+  var rz; if (window.ResizeObserver) new ResizeObserver(function () { clearTimeout(rz); rz = setTimeout(drawCharts, 100); }).observe(document.querySelector('main'));
+
+  /* ---------- automatic data: data.json is rebuilt on a schedule by the GitHub workflow ---------- */  /* ---------- automatic data: data.json is rebuilt on a schedule by the GitHub workflow ---------- */
+  function loadLive() {
+    if (!window.fetch || location.protocol === 'file:') {
+      $('status').textContent = 'Open this page through GitHub Pages to load S&P 500 data.';
+      return Promise.resolve();
+    }
+    $('status').textContent = 'Loading S&P 500 price data…';
+    return fetch('data.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('Could not load data.json (HTTP ' + r.status + ').'); return r.json(); })
+      .then(function (d) { populateUniverse(d); $('status').textContent = ''; })
+      .catch(function (err) { $('status').textContent = err.message || 'Could not load S&P 500 data.'; });
+  }
+
+  syncLabels(readControls()); renderAssump(); setSource(null);
+  loadLive().then(function () { setTimeout(recalc, 30); });
+})();
+</script>
+
+</body>
+</html>
