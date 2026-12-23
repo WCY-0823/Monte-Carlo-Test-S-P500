@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bursa Monte Carlo</title>
+<title>S&P 500 Monte Carlo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="Interactive Monte Carlo simulator for a three-stock Bursa Malaysia portfolio (Maybank, Gamuda, CIMB). Drag the number of simulated trading days, set the risk-free rate and portfolio weights, and see Sharpe, Treynor, upside and downside risk update. Load your own price CSV or edit return, volatility and correlation assumptions. Looks like a finance dashboard with fan charts and histograms.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
@@ -147,7 +147,7 @@
 <div class="wrap">
   <header class="top">
     <div>
-      <h1>Bursa Monte Carlo</h1>
+      <h1>S&P500 Monte Carlo</h1>
       <p>Maybank, Gamuda and CIMB: simulated outcomes, risk-adjusted returns and tail risk.</p>
     </div>
     <span class="badge warn" id="badge">Placeholder inputs</span>
@@ -168,7 +168,7 @@
 
       <div class="field">
         <label for="rf"><span>Risk-free rate</span><span class="hint">per year</span></label>
-        <div class="suffix" data-suffix="%"><input type="number" id="rf" value="2.96" min="0" max="20" step="0.01" inputmode="decimal"></div>
+        <div class="suffix" data-suffix="%"><input type="number" id="rf" value="3.0" min="0" max="20" step="0.01" inputmode="decimal"></div>
       </div>
 
       <fieldset>
