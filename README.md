@@ -1,1 +1,0 @@
-# Monte-Carlo-Test-S-P500
